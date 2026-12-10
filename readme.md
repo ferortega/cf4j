@@ -199,7 +199,7 @@ Let's encode our first experiment with CF4J.
 
 ## Project Structure
 
-The following image shows the  class diagram of the whole project.  The project has been divided into four main packages: `data`, `recommender`, `qualityMeasure` and `util`.
+The following image shows the  class diagram of the whole project.  The project has been divided into four main packages: `data`, `recommender`, `scorer` and `util`.
 
 ![CF4J class diagram](http://cf4j.etsisi.upm.es/github-resources/cf4j-class-diagram.png)
 
