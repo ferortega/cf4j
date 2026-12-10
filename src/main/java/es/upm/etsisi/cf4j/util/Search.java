@@ -29,13 +29,21 @@ public class Search {
    * smaller than N, the returned array is completed with -1. The NaN values are ignored.
    *
    * @param values Array to search its top n elements
-   * @param n Number of elements to obtain
+   * @param n      Number of elements to obtain
    * @return Indexes of values sorted by higher to lower
    */
   public static int[] findTopN(double[] values, int n) {
+    if (values == null) {
+      throw new IllegalArgumentException("values array must not be null.");
+    }
+    if (n < 0) {
+      throw new IllegalArgumentException("n must be greater than or equal to 0.");
+    }
+    if (n == 0) {
+      return new int[0];
+    }
 
     int[] indexes = new int[n];
-
     double[] aux = new double[n];
 
     for (int i = 0; i < n; i++) {
