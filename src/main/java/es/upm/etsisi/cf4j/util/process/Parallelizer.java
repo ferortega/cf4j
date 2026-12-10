@@ -1,5 +1,7 @@
 package es.upm.etsisi.cf4j.util.process;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 /** This class is used to simplify the parallelization of collaborative filtering algorithms */
 public class Parallelizer {
 
@@ -28,26 +30,72 @@ public class Parallelizer {
     if (numThreads <= 0) numThreads = Runtime.getRuntime().availableProcessors();
 
     // execute beforeRun method once
-    partible.beforeRun();
-
-    // create and launch threads
-    PartibleThread[] pt = new PartibleThread[numThreads];
-    for (int i = 0; i < pt.length; i++) {
-      pt[i] = new PartibleThread(i, partible, objects, numThreads);
+    try {
+      partible.beforeRun();
+    } catch (Throwable t) {
+      throw new ParallelExecutionException("Error executing beforeRun()", t);
     }
 
-    // wait until all threads end
-    try {
-      for (PartibleThread partibleThread : pt) {
-        partibleThread.getThread().join();
+    AtomicReference<Throwable> firstError = new AtomicReference<>();
+    PartibleThread[] pt = new PartibleThread[numThreads];
+
+    // create all threads before starting them to avoid race conditions during cancellation
+    for (int i = 0; i < pt.length; i++) {
+      pt[i] = new PartibleThread(i, partible, objects, numThreads, firstError, pt);
+    }
+
+    // launch threads
+    for (PartibleThread partibleThread : pt) {
+      partibleThread.start();
+    }
+
+    // wait until all threads end (even if cancelled or interrupted)
+    boolean interrupted = false;
+    for (PartibleThread partibleThread : pt) {
+      while (true) {
+        try {
+          partibleThread.getThread().join();
+          break;
+        } catch (InterruptedException ie) {
+          interrupted = true;
+          firstError.compareAndSet(null, ie);
+          cancelAll(pt);
+        }
       }
-    } catch (InterruptedException ie) {
-      System.err.println("ERROR: " + ie);
+    }
+
+    if (interrupted) {
       Thread.currentThread().interrupt();
     }
 
+    // abort before afterRun if any error occurred
+    if (firstError.get() != null) {
+      throw new ParallelExecutionException(
+              "Error during parallel execution in Parallelizer.exec", firstError.get());
+    }
+
     // execute afterRun method once
-    partible.afterRun();
+    try {
+      partible.afterRun();
+    } catch (Throwable t) {
+      throw new ParallelExecutionException("Error executing afterRun()", t);
+    }
+  }
+
+  private static void cancelAll(PartibleThread[] threads) {
+    Thread current = Thread.currentThread();
+    for (PartibleThread t : threads) {
+      if (t != null && t.getThread() != current) {
+        t.getThread().interrupt();
+      }
+    }
+  }
+
+  /** Exception thrown when any phase of Parallelizer.exec fails */
+  public static class ParallelExecutionException extends RuntimeException {
+    public ParallelExecutionException(String message, Throwable cause) {
+      super(message, cause);
+    }
   }
 
   /** Inner class used to handle parallel execution of the objects in the array */
@@ -58,14 +106,27 @@ public class Parallelizer {
     private final int numThreads;
     private final Object[] objects;
     private final Partible partible;
+    private final AtomicReference<Throwable> firstError;
+    private final PartibleThread[] allThreads;
 
-    public PartibleThread(int threadIndex, Partible partible, Object[] objects, int numThreads) {
+    public PartibleThread(
+            int threadIndex,
+            Partible partible,
+            Object[] objects,
+            int numThreads,
+            AtomicReference<Throwable> firstError,
+            PartibleThread[] allThreads) {
       this.threadIndex = threadIndex;
       this.partible = partible;
       this.objects = objects;
       this.numThreads = numThreads;
+      this.firstError = firstError;
+      this.allThreads = allThreads;
 
       this.thread = new Thread(this, String.valueOf(threadIndex));
+    }
+
+    public void start() {
       this.thread.start();
     }
 
@@ -75,8 +136,17 @@ public class Parallelizer {
 
     @Override
     public void run() {
-      for (int i = this.threadIndex; i < this.objects.length; i += this.numThreads) {
-        partible.run(this.objects[i]);
+      try {
+        for (int i = this.threadIndex; i < this.objects.length; i += this.numThreads) {
+          if (this.firstError.get() != null || Thread.currentThread().isInterrupted()) {
+            break;
+          }
+          this.partible.run(this.objects[i]);
+        }
+      } catch (Throwable t) {
+        if (this.firstError.compareAndSet(null, t)) {
+          cancelAll(this.allThreads);
+        }
       }
     }
   }
