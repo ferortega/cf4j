@@ -271,17 +271,14 @@ public class BenchmarkDataModels {
    */
   private static DataModel loadRemoteDataModel(String spec) throws IOException {
     URL url = new URL(spec);
-    ObjectInputStream in = new ObjectInputStream(url.openStream());
-    DataModel datamodel = null;
-    try {
-      datamodel = (DataModel) in.readObject();
-    } catch (ClassNotFoundException e) {
-      System.err.println(
-          "A problem has occurred while loading the DataModel. If the problem persists in a few minutes, open an issue in CF4J GitHub's repository.");
-      e.printStackTrace();
-    } finally{
-      in.close();
+    try (ObjectInputStream in = new ObjectInputStream(url.openStream())) {
+      return (DataModel) in.readObject();
+    } catch (ClassNotFoundException | ClassCastException e) {
+      throw new IOException(
+              "A problem has occurred while loading the DataModel from "
+                      + spec
+                      + ". If the problem persists in a few minutes, open an issue in CF4J GitHub's repository.",
+              e);
     }
-    return datamodel;
   }
 }
