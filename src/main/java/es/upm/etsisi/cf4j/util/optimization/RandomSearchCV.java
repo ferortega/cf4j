@@ -642,7 +642,7 @@ public class RandomSearchCV {
     for (Map<String, Object> params : this.results.keySet()) {
       Double[][] scores = this.results.get(params);
       double averageError =
-          Maths.arrayAverage(Stream.of(scores[index]).mapToDouble(Double::doubleValue).toArray());
+          Maths.arrayAverage(Stream.of(scores[index]).mapToDouble(Double::doubleValue).toArray(), false);
       if (!Double.isNaN(averageError) &&
               ((lowerIsBetter && averageError < bestScore) || (!lowerIsBetter && averageError > bestScore))) {
         bestScore = averageError;
@@ -684,7 +684,7 @@ public class RandomSearchCV {
   public double getBestScore(int index, boolean lowerIsBetter) {
     Map<String, Object> params = getBestParams(index, lowerIsBetter);
     Double[][] scores = this.results.get(params);
-    return Maths.arrayAverage(Stream.of(scores[index]).mapToDouble(Double::doubleValue).toArray());
+    return Maths.arrayAverage(Stream.of(scores[index]).mapToDouble(Double::doubleValue).toArray(), false);
   }
 
   /**
@@ -801,7 +801,7 @@ public class RandomSearchCV {
           .append(
               df.format(
                   Maths.arrayStandardDeviation(
-                      Stream.of(scores[index]).mapToDouble(Double::doubleValue).toArray())))
+                      Stream.of(scores[index]).mapToDouble(Double::doubleValue).toArray(), false)))
           .append(" for ")
           .append(params)
           .append("\n");
@@ -899,10 +899,10 @@ public class RandomSearchCV {
         Double[][] scores = this.results.get(params);
 
         double avg =
-            Maths.arrayAverage(Stream.of(scores[s]).mapToDouble(Double::doubleValue).toArray());
+            Maths.arrayAverage(Stream.of(scores[s]).mapToDouble(Double::doubleValue).toArray(), false);
         double std =
             Maths.arrayStandardDeviation(
-                Stream.of(scores[s]).mapToDouble(Double::doubleValue).toArray());
+                Stream.of(scores[s]).mapToDouble(Double::doubleValue).toArray(), false);
 
         for (int fold = 0; fold < this.cv; fold++) {
           writer.print(scores[s][fold]);
